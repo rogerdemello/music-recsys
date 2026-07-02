@@ -1,0 +1,72 @@
+# Phase 2 full local stack. `docker compose up` brings up the networked backends;
+# set RECSYS_BACKEND_MODE=docker so every protocol backend points at these services.
+name: music-recsys
+
+services:
+  serving:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/serving.Dockerfile
+    environment:
+      RECSYS_BACKEND_MODE: docker
+      RECSYS_REDIS_URL: redis://redis:6379/0
+      RECSYS_POSTGRES_URL: postgresql+psycopg://recsys:recsys@postgres:5432/recsys
+      RECSYS_KAFKA_BOOTSTRAP: kafka:9092
+      RECSYS_MLFLOW_TRACKING_URI: http://mlflow:5000
+    ports: ["8000:8000"]
+    depends_on: [redis, postgres, kafka]
+
+  frontend:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/serving.Dockerfile
+    command: ["streamlit", "run", "services/frontend/streamlit_app/app.py",
+              "--server.port", "8501", "--server.address", "0.0.0.0"]
+    environment:
+      RECSYS_API: http://serving:8000
+    ports: ["8501:8501"]
+    depends_on: [serving]
+
+  redis:
+    image: redis:7.2
+    ports: ["6379:6379"]
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: recsys
+      POSTGRES_PASSWORD: recsys
+      POSTGRES_DB: recsys
+    ports: ["5432:5432"]
+
+  kafka:
+    image: bitnami/kafka:3.7   # KRaft mode, no ZooKeeper
+    environment:
+      KAFKA_CFG_NODE_ID: "0"
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+    ports: ["9092:9092"]
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.1.0
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql+psycopg://recsys:recsys@postgres:5432/recsys
+      --default-artifact-root /mlruns
+    ports: ["5000:5000"]
+    depends_on: [postgres]
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+    ports: ["3000:3000"]
+    depends_on: [prometheus]

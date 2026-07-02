@@ -1,0 +1,24 @@
+# Data pipeline configuration.
+dataset: synthetic          # synthetic | lastfm_360k | lastfm_1k
+item_granularity: artist    # artist | track
+
+synthetic:
+  n_users: 3000
+  n_items: 2000
+  n_genres: 20
+  avg_interactions_per_user: 60
+  zipf_a: 1.3               # item popularity power-law exponent
+  seed: 42
+
+clean:
+  min_play_count: 1
+  play_count_clip_quantile: 0.99
+  k_core: 5                 # iterative min interactions per user & item
+
+split:
+  mode: temporal           # temporal | leave_last_out | random_holdout
+  test_fraction: 0.2
+  val_fraction: 0.1
+
+matrix:
+  confidence_alpha: 40.0    # Hu-Koren: C = 1 + alpha * log(1 + play_count)

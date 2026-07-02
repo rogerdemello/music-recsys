@@ -1,0 +1,39 @@
+# Data & artifacts (large / regenerated)
+data/raw/
+data/interim/
+data/processed/
+artifacts/
+mlruns/
+mlflow.db
+*.parquet
+*.npz
+*.onnx
+*.bin
+*.txt.model
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Streaming / local state
+streaming/_topics/
+*.sqlite
+*.sqlite3
+*.db
+
+# Node (frontend, later)
+node_modules/
+dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

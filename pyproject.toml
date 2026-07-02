@@ -1,0 +1,41 @@
+[project]
+name = "music-recsys"
+version = "0.1.0"
+description = "Production-scale music recommendation system (two-stage retrieval + ranking, MLOps loop)"
+requires-python = ">=3.12,<3.13"
+readme = "README.md"
+
+# Dependencies are managed via requirements/*.txt (split by concern so the
+# serving image doesn't pull training-only packages). See requirements/README.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+# The repo is a monorepo of top-level packages rather than a single src package.
+packages = ["libs", "src", "models", "config"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["data", "artifacts", "mlruns", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
+ignore = [
+    "E501",   # line length handled by formatter
+    "UP042",  # `str, Enum` is intentional (broad compatibility over StrEnum)
+]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = true
+disallow_untyped_defs = false
+exclude = ["data/", "artifacts/", "mlruns/", "\\.venv/"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

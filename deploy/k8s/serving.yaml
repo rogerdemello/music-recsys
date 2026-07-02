@@ -1,0 +1,62 @@
+# Phase 3 — Kubernetes serving deployment + service + autoscaler.
+# `kubectl apply -f deploy/k8s/` (assumes Redis/Postgres/Kafka available in-cluster
+# or via managed services referenced by the ConfigMap).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recsys-serving
+  labels: { app: recsys-serving }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: recsys-serving }
+  template:
+    metadata:
+      labels: { app: recsys-serving }
+    spec:
+      containers:
+        - name: serving
+          image: ghcr.io/OWNER/music-recsys-serving:latest
+          ports: [{ containerPort: 8000 }]
+          env:
+            - { name: RECSYS_BACKEND_MODE, value: "k8s" }
+            - { name: RECSYS_REDIS_URL, value: "redis://redis:6379/0" }
+            - { name: RECSYS_POSTGRES_URL, value: "postgresql+psycopg://recsys:recsys@postgres:5432/recsys" }
+            - { name: RECSYS_KAFKA_BOOTSTRAP, value: "kafka:9092" }
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "1", memory: "1Gi" }
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 20
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recsys-serving
+spec:
+  selector: { app: recsys-serving }
+  ports:
+    - { port: 80, targetPort: 8000 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: recsys-serving
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: recsys-serving
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }

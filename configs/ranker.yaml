@@ -1,0 +1,10 @@
+model: ranker
+objective: lambdarank
+n_estimators: 400
+learning_rate: 0.05
+num_leaves: 63
+lambdarank_truncation_level: 10
+early_stopping_rounds: 30
+retrieval_k: 200           # candidates per user fed to the ranker
+seed: 42
+eval_ks: [10, 20, 50]

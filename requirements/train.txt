@@ -1,0 +1,9 @@
+# Training / modeling stack (CPU-only). Install torch from the CPU index:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+-r base.txt
+implicit>=0.7.2
+lightgbm>=4.5
+faiss-cpu>=1.8
+mlflow>=2.14
+scikit-learn>=1.5
+# torch is installed separately from the CPU wheel index (see comment above).

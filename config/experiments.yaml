@@ -1,0 +1,32 @@
+# A/B experiments + lightweight feature registry.
+# The A/B simulator (abtest/) reads `experiments`; the feature-store façade
+# (libs/featurestore) reads `features`.
+
+experiments:
+  - id: ranker_champion_vs_challenger
+    enabled: true
+    salt: "exp-2026-07"
+    target_metric: ctr
+    variants:
+      - name: A            # champion
+        weight: 0.5
+        ranker_alias: champion
+      - name: B            # challenger
+        weight: 0.5
+        ranker_alias: challenger
+
+features:
+  entities:
+    - name: user
+      key: user_id
+    - name: item
+      key: item_id
+  groups:
+    - name: user_activity
+      entity: user
+      ttl_seconds: 300
+      features: [play_count_total, distinct_items, recent_items, taste_diversity]
+    - name: item_popularity
+      entity: item
+      ttl_seconds: 3600
+      features: [plays_total, plays_recent, popularity_bucket, age_days]

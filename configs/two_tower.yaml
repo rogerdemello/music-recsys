@@ -1,0 +1,11 @@
+model: two_tower
+embedding_dim: 64
+hidden_dim: 128
+dropout: 0.1
+lr: 0.001
+batch_size: 2048
+epochs: 15
+logq_correction: true      # debias in-batch negatives by log item frequency
+early_stop_patience: 3
+seed: 42
+eval_ks: [10, 20, 50]

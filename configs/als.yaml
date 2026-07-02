@@ -1,0 +1,7 @@
+model: als
+factors: 96
+regularization: 0.05
+alpha: 40.0
+iterations: 20
+seed: 42
+eval_ks: [10, 20, 50]
