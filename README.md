@@ -71,7 +71,19 @@ runs today, CPU-only, on Windows.
 - **React frontend** — `cd services/frontend/web && npm install && npm run dev`
   (Streamlit remains the zero-JS demo).
 
-### Two-stage lift (synthetic, quick run)
-`python -m jobs.offline_eval --fast` shows the ranker lifting NDCG@10 from ~0.15
-(two-tower retrieval only) to ~0.26 (two-tower + LightGBM ranker), with HNSW ANN
-recall@20 = 1.0 vs the exact index.
+### Benchmark (synthetic, full run — `python -m jobs.offline_eval`)
+
+Recall@10 / NDCG@10 on the held-out temporal test split (the synthetic data has
+genuine low-rank structure, so collaborative models clearly beat popularity):
+
+| model | Recall@10 | NDCG@10 |
+|---|---|---|
+| popularity (baseline) | 0.029 | 0.026 |
+| ALS | 0.116 | 0.108 |
+| BPR | **0.147** | **0.142** |
+| two-tower (retrieval) | 0.094 | 0.084 |
+| **two-tower + ranker** (two-stage) | 0.105 | 0.094 |
+
+The LightGBM ranker lifts two-tower retrieval (0.094→0.105 Recall@10,
+0.084→0.094 NDCG@10); HNSW ANN recall@20 = 1.0 vs the exact index. Numbers vary
+slightly by seed/run.

@@ -2,15 +2,17 @@
 
 Produces data with the *same schema and statistical character* as the Last.fm
 datasets so all downstream code is dataset-agnostic and dev never blocks on
-downloads. Realism that matters for a recommender:
+downloads. It uses a **low-rank latent-factor generative model** — the same
+structure MF / two-tower models assume — so those models can genuinely recover
+the signal and beat a popularity baseline (otherwise the metrics are
+meaningless for a portfolio):
 
-* **Power-law item popularity** (Zipf) — recommenders behave very differently on
-  uniform vs long-tail data; music is extremely long-tailed.
-* **Latent-genre user taste** — each user has a preference vector over K genres
-  and each item belongs to a genre, creating genuine low-rank structure that
-  MF / two-tower models can actually learn (otherwise metrics are meaningless).
-* **Poisson session arrivals** — gives realistic timestamps for the temporal
-  split and for streaming replay.
+* Each user u and item i has a latent taste vector; affinity = uᵀi.
+* A tunable **popularity bias** (power-law) is added, so the data is long-tailed
+  like real music but personalization still dominates.
+* Interactions are drawn from ``softmax(scale·affinity + pop_weight·log_pop)``.
+* **Poisson session arrivals** give realistic timestamps for the temporal split
+  and streaming replay.
 
 Two artifacts are written (both Parquet, canonical schema):
   * ``interactions_agg.parquet`` — aggregated user×item play counts (360K-like)
@@ -29,19 +31,19 @@ from config.loader import load_yaml
 from config.settings import settings
 
 
-def _zipf_popularity(n_items: int, a: float, rng: np.random.Generator) -> np.ndarray:
-    """Normalized item-popularity distribution following a Zipf-like power law."""
-    ranks = np.arange(1, n_items + 1)
-    weights = 1.0 / np.power(ranks, a)
-    rng.shuffle(weights)  # decouple popularity from item index
-    return weights / weights.sum()
+def _softmax(x: np.ndarray) -> np.ndarray:
+    x = x - x.max()
+    e = np.exp(x)
+    return e / e.sum()
 
 
 def generate(
     n_users: int,
     n_items: int,
-    n_genres: int,
+    latent_dim: int,
     avg_interactions_per_user: int,
+    pop_weight: float,
+    scale: float,
     zipf_a: float,
     seed: int,
     base_timestamp: int = 1_600_000_000,  # ~Sep 2020, fixed for reproducibility
@@ -49,38 +51,36 @@ def generate(
     """Return (aggregated interactions, timestamped events)."""
     rng = np.random.default_rng(seed)
 
-    # Item -> genre assignment and global popularity.
-    item_genre = rng.integers(0, n_genres, size=n_items)
-    item_pop = _zipf_popularity(n_items, zipf_a, rng)
+    # Low-rank latent structure. Item factors get a small per-cluster mean so the
+    # space has genuine neighbourhoods (good for ANN / "similar items").
+    n_clusters = max(latent_dim, 8)
+    cluster_means = rng.normal(scale=1.0, size=(n_clusters, latent_dim))
+    item_cluster = rng.integers(0, n_clusters, size=n_items)
+    item_factors = (cluster_means[item_cluster] + rng.normal(scale=0.6, size=(n_items, latent_dim))).astype(np.float32)
+    user_factors = rng.normal(scale=1.0, size=(n_users, latent_dim)).astype(np.float32)
 
-    # Per-genre item groupings for fast sampling.
-    genre_items = [np.where(item_genre == g)[0] for g in range(n_genres)]
-    genre_item_pop = [item_pop[idx] for idx in genre_items]
-    genre_item_pop = [
-        (p / p.sum() if p.sum() > 0 else p) for p in genre_item_pop
-    ]
+    # Long-tail popularity bias (Zipf over a random permutation of items).
+    ranks = np.arange(1, n_items + 1)
+    pop = 1.0 / np.power(ranks, zipf_a)
+    rng.shuffle(pop)
+    log_pop = np.log(pop / pop.sum())
 
     events: list[tuple[str, str, int, int]] = []
+    affinity_all = user_factors @ item_factors.T  # (n_users, n_items), ~fits in RAM
 
     for u in range(n_users):
-        # User taste = sparse Dirichlet over genres (a few dominant genres).
-        taste = rng.dirichlet(alpha=np.full(n_genres, 0.3))
-        n_events = max(1, rng.poisson(avg_interactions_per_user))
+        logits = scale * affinity_all[u] + pop_weight * log_pop
+        p = _softmax(logits)
+        n_events = max(1, int(rng.poisson(avg_interactions_per_user)))
+        drawn = rng.choice(n_items, size=n_events, p=p)
 
-        # Session-based timestamps: Poisson-spaced sessions, bursts within.
+        # Session-based timestamps: bursts within sessions, gaps between.
         t = base_timestamp + int(rng.integers(0, 60 * 86400))
-        for _ in range(n_events):
-            g = rng.choice(n_genres, p=taste)
-            pool = genre_items[g]
-            if len(pool) == 0:
-                continue
-            # Mix genre affinity with global popularity within the genre.
-            item = int(rng.choice(pool, p=genre_item_pop[g]))
-            # Inter-event gap: mostly minutes (same session), sometimes days.
+        for item in drawn:
             gap = int(rng.exponential(3600) if rng.random() < 0.7 else rng.exponential(2 * 86400))
             t += gap
-            play = 1 + int(rng.poisson(1.5))  # repeated listens
-            events.append((f"user_{u}", f"item_{item}", t, play))
+            play = 1 + int(rng.poisson(1.5))
+            events.append((f"user_{u}", f"item_{int(item)}", t, play))
 
     events_df = pl.DataFrame(
         events,
@@ -112,8 +112,10 @@ def main() -> None:
     agg_df, events_df = generate(
         n_users=s["n_users"],
         n_items=s["n_items"],
-        n_genres=s["n_genres"],
+        latent_dim=s.get("latent_dim", 24),
         avg_interactions_per_user=s["avg_interactions_per_user"],
+        pop_weight=s.get("pop_weight", 0.4),
+        scale=s.get("scale", 1.2),
         zipf_a=s["zipf_a"],
         seed=s["seed"],
     )

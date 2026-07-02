@@ -57,7 +57,8 @@ def main() -> None:
     proc_dir = settings.data_dir / "processed"
     proc_dir.mkdir(parents=True, exist_ok=True)
 
-    dataset = ensure_dataset(cfg["dataset"], raw_dir)
+    granularity = cfg.get("item_granularity", "artist")
+    dataset = ensure_dataset(cfg["dataset"], raw_dir, granularity)
     df = _load_raw(dataset, raw_dir)
     print(f"[build] loaded {df.height:,} raw interactions ({dataset})")
 

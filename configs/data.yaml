@@ -3,11 +3,13 @@ dataset: synthetic          # synthetic | lastfm_360k | lastfm_1k
 item_granularity: artist    # artist | track
 
 synthetic:
-  n_users: 3000
-  n_items: 2000
-  n_genres: 20
-  avg_interactions_per_user: 60
-  zipf_a: 1.3               # item popularity power-law exponent
+  n_users: 4000
+  n_items: 2500
+  latent_dim: 24            # low-rank structure CF models recover
+  avg_interactions_per_user: 80
+  pop_weight: 0.4           # popularity-bias strength (lower => more personalized)
+  scale: 1.2                # affinity sharpness in the sampling softmax
+  zipf_a: 1.1               # item-popularity power-law exponent (long tail)
   seed: 42
 
 clean:

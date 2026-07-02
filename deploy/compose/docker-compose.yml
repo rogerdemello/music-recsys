@@ -16,7 +16,8 @@ services:
     ports: ["8000:8000"]
     depends_on: [redis, postgres, kafka]
 
-  frontend:
+  # Zero-JS demo UI.
+  streamlit:
     build:
       context: ../..
       dockerfile: deploy/docker/serving.Dockerfile
@@ -25,6 +26,14 @@ services:
     environment:
       RECSYS_API: http://serving:8000
     ports: ["8501:8501"]
+    depends_on: [serving]
+
+  # Polished React SPA (nginx) proxying /api -> serving.
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/frontend.Dockerfile
+    ports: ["8090:80"]
     depends_on: [serving]
 
   redis:
@@ -69,6 +78,7 @@ services:
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
     volumes:
+      - ../../deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ../../deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["3000:3000"]
     depends_on: [prometheus]

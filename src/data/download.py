@@ -53,20 +53,30 @@ def try_download(dataset: str, dest_dir: Path) -> Path | None:
     return None
 
 
-def ensure_dataset(dataset: str, raw_dir: Path) -> str:
+def ensure_dataset(dataset: str, raw_dir: Path, granularity: str = "artist") -> str:
     """Ensure raw data exists; return the effective dataset name actually used.
 
-    For ``synthetic`` (or when a real download fails) the synthetic generator's
-    output is expected/produced. Real-dataset parsing (tar extraction, TSV ->
-    canonical Parquet) is added when a mirror is confirmed live; until then the
-    synthetic fallback guarantees an end-to-end pipeline.
+    For real datasets: reuse a normalized ``<dataset>.parquet`` if present, else
+    download the tar.gz and normalize it (TSV -> canonical Parquet). If the
+    mirror is unreachable, fall back to synthetic so the pipeline always runs.
     """
     if dataset == "synthetic":
         return "synthetic"
+
+    normalized = raw_dir / f"{dataset}.parquet"
+    if normalized.exists():
+        return dataset
 
     got = try_download(dataset, raw_dir)
     if got is None:
         print(f"[download] '{dataset}' unavailable -> falling back to synthetic data")
         return "synthetic"
-    # NOTE: extraction/normalization of the real TSVs plugs in here.
+
+    from src.data.lastfm import extract_and_normalize
+
+    out = extract_and_normalize(got, dataset, granularity, normalized)
+    if out is None:
+        print(f"[download] could not locate TSV in {got} -> falling back to synthetic")
+        return "synthetic"
+    print(f"[download] normalized {dataset} -> {out}")
     return dataset
