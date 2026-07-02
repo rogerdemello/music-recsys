@@ -29,8 +29,10 @@ from services.serving.deps import state
 from services.serving.metrics import (
     CACHE_HIT_RATE,
     CANDIDATES_RETRIEVED,
+    EMPTY_RECS,
     ERRORS,
     LATENCY,
+    REC_SCORE,
     REQUESTS,
 )
 
@@ -92,6 +94,15 @@ async def recommend(req: RecommendRequest) -> RecommendResponse:
     LATENCY.labels("recommend").observe(latency_ms)
     REQUESTS.labels("recommend", variant, served_from).inc()
 
+    # Recommender-quality proxies.
+    if items:
+        for it in items:
+            REC_SCORE.observe(float(it["score"]))
+        if state.coverage is not None:
+            state.coverage.observe([it["item_id"] for it in items])
+    else:
+        EMPTY_RECS.inc()
+
     # Log what we served (for A/B analysis / offline replay), best-effort.
     _log_serving(request_id, req.user_id, items, variant, state.pipeline.model_version)
 
@@ -125,6 +136,36 @@ async def similar(req: SimilarRequest) -> dict:
     ][: req.k]
     REQUESTS.labels("similar", "A", "live").inc()
     return {"item_id": req.item_id, "items": items}
+
+
+@app.post("/explain")
+async def explain(req: RecommendRequest) -> dict:
+    """Explain a user's top recommendations: 'because you listened to…' via item
+    similarity, plus ranker SHAP attributions when a ranker is loaded."""
+    if state.pipeline is None:
+        return {"user_id": req.user_id, "explanations": []}
+    p = state.pipeline
+    enc = p.encoders
+    u = int(enc.user.transform([req.user_id])[0])
+    if u == 0:
+        return {"user_id": req.user_id, "explanations": []}
+
+    from src.explain.explain import because_you_listened
+
+    recs = p._recommend_detailed(u, req.k, p.seen.get(u, set()))
+    history = sorted(p.seen.get(u, set()))
+    explanations = []
+    for r in recs:
+        drivers = because_you_listened(p.retriever.item_norm, r.item_idx, history, top_n=3)
+        explanations.append({
+            "item_id": enc.item.idx_to_id[r.item_idx],
+            "score": r.score,
+            "because_you_listened_to": [
+                {"item_id": enc.item.idx_to_id[i], "similarity": round(s, 3)} for i, s in drivers
+            ],
+        })
+    REQUESTS.labels("explain", "A", "live").inc()
+    return {"user_id": req.user_id, "explanations": explanations}
 
 
 @app.post("/feedback", status_code=202)

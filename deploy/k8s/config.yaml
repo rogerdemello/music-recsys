@@ -1,0 +1,27 @@
+# Shared config + secrets for the recsys namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: recsys
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: recsys-config
+  namespace: recsys
+data:
+  RECSYS_BACKEND_MODE: "k8s"
+  RECSYS_REDIS_URL: "redis://redis:6379/0"
+  RECSYS_KAFKA_BOOTSTRAP: "kafka:9092"
+  RECSYS_MLFLOW_TRACKING_URI: "http://mlflow:5000"
+  RECSYS_POSTGRES_URL: "postgresql+psycopg://recsys:recsys@postgres:5432/recsys"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: recsys-secrets
+  namespace: recsys
+type: Opaque
+stringData:
+  POSTGRES_USER: recsys
+  POSTGRES_PASSWORD: recsys

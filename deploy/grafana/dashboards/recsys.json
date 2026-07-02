@@ -1,0 +1,70 @@
+{
+  "title": "Music RecSys — SLO, Quality & A/B",
+  "uid": "recsys-main",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Request latency (p50/p95/p99)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(recsys_request_latency_ms_bucket[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum(rate(recsys_request_latency_ms_bucket[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(recsys_request_latency_ms_bucket[5m])) by (le))", "legendFormat": "p99" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "QPS by endpoint",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "sum(rate(recsys_requests_total[1m])) by (endpoint)", "legendFormat": "{{endpoint}}" }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Cache hit rate",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+      "targets": [{ "expr": "recsys_cache_hit_rate" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } }
+    },
+    {
+      "type": "stat",
+      "title": "Catalog coverage",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 8 },
+      "targets": [{ "expr": "recsys_catalog_coverage" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Error rate",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        { "expr": "sum(rate(recsys_errors_total[5m])) / clamp_min(sum(rate(recsys_requests_total[5m])),1)", "legendFormat": "error rate" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "A/B — request share by variant",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "targets": [
+        { "expr": "sum(rate(recsys_requests_total{endpoint=\"recommend\"}[5m])) by (variant)", "legendFormat": "{{variant}}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Recommendation score distribution (p50/p90)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, sum(rate(recsys_recommendation_score_bucket[5m])) by (le))", "legendFormat": "p50 score" },
+        { "expr": "histogram_quantile(0.9, sum(rate(recsys_recommendation_score_bucket[5m])) by (le))", "legendFormat": "p90 score" }
+      ]
+    }
+  ]
+}

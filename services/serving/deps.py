@@ -20,6 +20,7 @@ class ServingState:
     def __init__(self) -> None:
         self.pipeline = None
         self.popularity = None
+        self.coverage = None
         self.cache = make_cache()
         self.event_bus = make_event_bus()
         self.assigner = None
@@ -31,10 +32,14 @@ class ServingState:
         try:
             self.pipeline = load_pipeline(settings.artifacts_dir)
             self.ready = True
+            from services.serving.metrics import CoverageTracker
+
+            self.coverage = CoverageTracker(self.pipeline.encoders.item.size)
             log.info("serving pipeline loaded: %s", self.pipeline.model_version)
         except Exception as e:  # noqa: BLE001 - honest degraded start
             log.warning("no model artifacts yet (%s); serving in degraded mode", e)
             self.ready = False
+            self.coverage = None
 
         # A/B assigner (config-driven, no state needed).
         try:

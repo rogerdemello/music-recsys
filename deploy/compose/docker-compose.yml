@@ -68,5 +68,26 @@ services:
     image: grafana/grafana:latest
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
+    volumes:
+      - ../../deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["3000:3000"]
     depends_on: [prometheus]
+
+  # Airflow standalone (scheduler + webserver + SQLite metadata) for the demo.
+  # For production use the official Airflow Helm chart / a Postgres metadata DB.
+  airflow:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/trainer.Dockerfile
+    command: >
+      bash -c "pip install apache-airflow==2.9.3 && airflow db migrate &&
+               airflow standalone"
+    environment:
+      AIRFLOW__CORE__DAGS_FOLDER: /app/orchestration/airflow/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      RECSYS_BACKEND_MODE: docker
+      RECSYS_REDIS_URL: redis://redis:6379/0
+      RECSYS_POSTGRES_URL: postgresql+psycopg://recsys:recsys@postgres:5432/recsys
+      RECSYS_KAFKA_BOOTSTRAP: kafka:9092
+    ports: ["8080:8080"]
+    depends_on: [postgres, redis, kafka]

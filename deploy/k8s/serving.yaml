@@ -1,10 +1,9 @@
-# Phase 3 — Kubernetes serving deployment + service + autoscaler.
-# `kubectl apply -f deploy/k8s/` (assumes Redis/Postgres/Kafka available in-cluster
-# or via managed services referenced by the ConfigMap).
+# Phase 3 — serving Deployment + Service + Ingress + HPA.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: recsys-serving
+  namespace: recsys
   labels: { app: recsys-serving }
 spec:
   replicas: 2
@@ -13,16 +12,17 @@ spec:
   template:
     metadata:
       labels: { app: recsys-serving }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8000"
     spec:
       containers:
         - name: serving
           image: ghcr.io/OWNER/music-recsys-serving:latest
           ports: [{ containerPort: 8000 }]
-          env:
-            - { name: RECSYS_BACKEND_MODE, value: "k8s" }
-            - { name: RECSYS_REDIS_URL, value: "redis://redis:6379/0" }
-            - { name: RECSYS_POSTGRES_URL, value: "postgresql+psycopg://recsys:recsys@postgres:5432/recsys" }
-            - { name: RECSYS_KAFKA_BOOTSTRAP, value: "kafka:9092" }
+          envFrom:
+            - configMapRef: { name: recsys-config }
           resources:
             requests: { cpu: "250m", memory: "512Mi" }
             limits: { cpu: "1", memory: "1Gi" }
@@ -39,15 +39,37 @@ apiVersion: v1
 kind: Service
 metadata:
   name: recsys-serving
+  namespace: recsys
 spec:
   selector: { app: recsys-serving }
   ports:
     - { port: 80, targetPort: 8000 }
 ---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: recsys-ingress
+  namespace: recsys
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: recsys.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: recsys-serving
+                port: { number: 80 }
+---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: recsys-serving
+  namespace: recsys
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -60,3 +82,8 @@ spec:
       resource:
         name: cpu
         target: { type: Utilization, averageUtilization: 70 }
+    # Custom Prometheus metric (requires prometheus-adapter): scale on p95 latency.
+    - type: Pods
+      pods:
+        metric: { name: recsys_request_latency_ms_p95 }
+        target: { type: AverageValue, averageValue: "50" }

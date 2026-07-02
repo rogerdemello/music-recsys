@@ -1,0 +1,38 @@
+# Phase 3 — scheduled training / maintenance as CronJobs (the K8s equivalent of
+# the Airflow DAGs; both call the same jobs/* entrypoints).
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: recsys-retrain, namespace: recsys }
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: trainer
+              image: ghcr.io/OWNER/music-recsys-trainer:latest
+              envFrom: [{ configMapRef: { name: recsys-config } }]
+              command: ["bash", "-lc"]
+              args:
+                - >
+                  python -m jobs.retrain --config configs/two_tower.yaml --ranker &&
+                  python -m jobs.embedding_refresh &&
+                  python -m jobs.candidate_precompute
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: recsys-precompute, namespace: recsys }
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: trainer
+              image: ghcr.io/OWNER/music-recsys-trainer:latest
+              envFrom: [{ configMapRef: { name: recsys-config } }]
+              command: ["python", "-m", "jobs.candidate_precompute"]

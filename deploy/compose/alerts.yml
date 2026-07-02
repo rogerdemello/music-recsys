@@ -1,0 +1,42 @@
+# Prometheus alerting rules for the recommender. Reference from prometheus.yml
+# via `rule_files: [alerts.yml]`.
+groups:
+  - name: recsys-slo
+    rules:
+      - alert: HighP95Latency
+        expr: histogram_quantile(0.95, sum(rate(recsys_request_latency_ms_bucket[5m])) by (le)) > 100
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Recommend p95 latency > 100ms"
+          description: "p95 has exceeded the 100ms budget for 5 minutes."
+
+      - alert: HighErrorRate
+        expr: sum(rate(recsys_errors_total[5m])) / clamp_min(sum(rate(recsys_requests_total[5m])), 1) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Error rate > 5%"
+
+      - alert: LowCacheHitRate
+        expr: recsys_cache_hit_rate < 0.5
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Cache hit rate < 50% — candidate precompute may be stale."
+
+  - name: recsys-quality
+    rules:
+      - alert: LowCatalogCoverage
+        expr: recsys_catalog_coverage < 0.1
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Catalog coverage < 10% — recommendations may be collapsing to popular items."
+
+      - alert: ManyEmptyRecommendations
+        expr: rate(recsys_empty_recommendations_total[10m]) > 0.1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Frequent empty recommendations — cold users or model not loaded."

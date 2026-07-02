@@ -25,3 +25,26 @@ CANDIDATES_RETRIEVED = Histogram(
     "Candidates retrieved before ranking",
     buckets=(10, 50, 100, 200, 500, 1000),
 )
+
+# --- recommender-quality proxies (the interesting part) --------------------
+REC_SCORE = Histogram(
+    "recsys_recommendation_score",
+    "Score distribution of served items",
+    buckets=(-1, 0, 0.1, 0.25, 0.5, 1, 2, 5, 10),
+)
+CATALOG_COVERAGE = Gauge(
+    "recsys_catalog_coverage", "Distinct items recommended / catalog size (rolling)"
+)
+EMPTY_RECS = Counter("recsys_empty_recommendations_total", "Requests that returned no items")
+
+
+class CoverageTracker:
+    """Rolling catalog-coverage estimate: distinct served items / catalog."""
+
+    def __init__(self, catalog_size: int):
+        self.catalog_size = max(catalog_size, 1)
+        self._seen: set[str] = set()
+
+    def observe(self, item_ids: list[str]) -> None:
+        self._seen.update(item_ids)
+        CATALOG_COVERAGE.set(len(self._seen) / self.catalog_size)
